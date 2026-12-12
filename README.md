@@ -6,7 +6,7 @@ A Python command-line tool that prints alerts when CPU usage or aggregate networ
 
 - Samples system-wide CPU utilization with `psutil` and alerts above 85%.
 - Compares total bytes sent and received across network interfaces between samples.
-- Prints a network alert when the combined change exceeds 10 MiB per sample.
+- Prints a network alert when the combined rate exceeds 10 MiB/s.
 - Repeats checks continuously until stopped.
 
 ## Setup and usage
@@ -28,10 +28,10 @@ Illustrative output when both thresholds are crossed:
 Starting Threshold-Based Monitoring...
 
 ⚠️ ALERT: High CPU Usage: 92.4%
-⚠️ ALERT: High Bandwidth Usage: 14.25 MBps
+⚠️ ALERT: High Bandwidth Usage: 14.25 MiB/s
 ```
 
-The current implementation prints `MBps`, but it measures MiB transferred **between samples**. Each loop includes a one-second CPU measurement and a five-second pause. Interpret the number as a transfer volume for that interval.
+The monitor divides the change in combined byte counters by the measured elapsed time. It samples roughly every five seconds and skips invalid intervals or counter resets.
 
 ## Security relevance
 
