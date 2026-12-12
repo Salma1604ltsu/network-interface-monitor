@@ -1,41 +1,38 @@
-import psutil
+"""Aggregate local traffic rates and CPU threshold notifications."""
 import time
+import psutil
 
-# Threshold values
-CPU_THRESHOLD = 85        # in %
-NET_THRESHOLD_MBPS = 10   # in Megabytes per second
+CPU_THRESHOLD = 85
+NET_THRESHOLD_MBPS = 10  # MiB/s
 
-# Alert function
-def send_alert(msg):
-    print(f"⚠️ ALERT: {msg}")
+
+def rate(previous, current, elapsed):
+    if elapsed <= 0 or any(b < a for a, b in zip(previous, current)):
+        return None
+    return (sum(current) - sum(previous)) / (1024 ** 2 * elapsed)
+
+
+def sample():
+    counters = psutil.net_io_counters()
+    return (counters.bytes_sent, counters.bytes_recv), time.monotonic()
+
 
 def monitor_system():
-    print(" Starting Threshold-Based Monitoring...\n")
-    old_sent = psutil.net_io_counters().bytes_sent
-    old_recv = psutil.net_io_counters().bytes_recv
-
+    print("Starting Threshold-Based Monitoring...")
+    previous, start = sample()
     while True:
-        # CPU Monitoring
-        cpu_usage = psutil.cpu_percent(interval=1)
-        if cpu_usage > CPU_THRESHOLD:
-            send_alert(f"High CPU Usage: {cpu_usage}%")
+        usage = psutil.cpu_percent(interval=5)
+        current, end = sample()
+        speed = rate(previous, current, end - start)
+        if usage > CPU_THRESHOLD:
+            print(f"⚠️ ALERT: High CPU Usage: {usage}%")
+        if speed is not None and speed > NET_THRESHOLD_MBPS:
+            print(f"⚠️ ALERT: High Bandwidth Usage: {speed:.2f} MiB/s")
+        previous, start = current, end
 
-        # Network Bandwidth Monitoring
-        new_sent = psutil.net_io_counters().bytes_sent
-        new_recv = psutil.net_io_counters().bytes_recv
-
-        sent_speed = (new_sent - old_sent) / (1024 * 1024)  # MBps
-        recv_speed = (new_recv - old_recv) / (1024 * 1024)  # MBps
-        total_speed = sent_speed + recv_speed
-
-        if total_speed > NET_THRESHOLD_MBPS:
-            send_alert(f"High Bandwidth Usage: {round(total_speed, 2)} MBps")
-
-        # Update counters
-        old_sent = new_sent
-        old_recv = new_recv
-
-        time.sleep(5)  # Check every 5 seconds
 
 if __name__ == "__main__":
-    monitor_system()
+    try:
+        monitor_system()
+    except KeyboardInterrupt:
+        print("Monitoring stopped.")
